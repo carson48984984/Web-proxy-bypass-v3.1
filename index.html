@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prism Proxy</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-hover: #334155;
+      --border: #334155;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --ok: #4ade80;
+      --warn: #fbbf24;
+      --danger: #f87171;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Top Browser Bar */
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      z-index: 10;
+    }
+
+    .nav-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-muted);
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      font-size: 16px;
+      transition: all 0.15s ease;
+    }
+
+    .nav-btn:hover:not(:disabled) {
+      background: var(--surface-hover);
+      color: var(--text);
+    }
+
+    .nav-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .url-form {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0 12px;
+      height: 38px;
+      transition: border-color 0.15s;
+    }
+
+    .url-form:focus-within { border-color: var(--accent); }
+
+    .url-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
+    }
+
+    .worker-pill {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .worker-pill:hover { border-color: var(--accent); color: var(--text); }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--ok);
+    }
+
+    .dot.warn { background: var(--warn); }
+    .dot.err { background: var(--danger); }
+
+    .go-btn {
+      background: var(--accent);
+      color: #0f172a;
+      border: none;
+      padding: 6px 14px;
+      border-radius: 7px;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .go-btn:hover { background: var(--accent-hover); }
+
+    /* Main Viewport */
+    .viewport {
+      flex: 1;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+    }
+
+    iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
+      background: #ffffff;
+      display: none;
+    }
+
+    /* Home Screen */
+    .home-screen {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      gap: 24px;
+    }
+
+    .brand h1 {
+      font-size: 2.4rem;
+      letter-spacing: -0.5px;
+      background: linear-gradient(135deg, #38bdf8, #818cf8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .brand p {
+      color: var(--text-muted);
+      margin-top: 8px;
+      font-size: 15px;
+    }
+
+    .hero-search {
+      width: 100%;
+      max-width: 560px;
+      display: flex;
+      gap: 8px;
+      background: var(--surface);
+      padding: 8px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+    }
+
+    .hero-search input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-size: 15px;
+      padding: 8px 12px;
+      outline: none;
+    }
+
+    .shortcuts {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 12px;
+      width: 100%;
+      max-width: 560px;
+    }
+
+    .shortcut-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 10px;
+      color: var(--text);
+      cursor: pointer;
+      transition: transform 0.15s, border-color 0.15s;
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    .shortcut-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--accent);
+    }
+
+    /* Status & Loader */
+    .status-bar {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.88);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      z-index: 20;
+    }
+
+    .spinner {
+      width: 36px;
+      height: 36px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .error-banner {
+      background: rgba(248, 113, 113, 0.15);
+      border: 1px solid var(--danger);
+      color: #fecaca;
+      padding: 12px 16px;
+      border-radius: 10px;
+      max-width: 540px;
+      font-size: 14px;
+      display: none;
+    }
+
+    /* Settings Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 16px;
+    }
+
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      width: 100%;
+      max-width: 520px;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .modal h2 { font-size: 18px; }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .field label {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .field input, .field select, .field textarea {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-family: inherit;
+      outline: none;
+    }
+
+    .field textarea {
+      min-height: 110px;
+      resize: vertical;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      line-height: 1.5;
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .health-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12px;
+    }
+
+    .health-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--bg);
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+
+    .health-url {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 70%;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-top: 4px;
+    }
+
+    .btn-group { display: flex; gap: 10px; }
+
+    .btn-secondary {
+      background: var(--surface-hover);
+      color: var(--text);
+      border: none;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    @media (max-width: 640px) {
+      .worker-pill span:last-child { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Navigation Bar -->
+  <header class="toolbar">
+    <button class="nav-btn" id="btnBack" title="Back" disabled>&#8592;</button>
+    <button class="nav-btn" id="btnForward" title="Forward" disabled>&#8594;</button>
+    <button class="nav-btn" id="btnReload" title="Reload">&#8635;</button>
+    <button class="nav-btn" id="btnHome" title="Home">&#8962;</button>
+
+    <form class="url-form" id="toolbarForm">
+      <input
+        type="text"
+        class="url-input"
+        id="urlInput"
+        placeholder="Enter a URL or search DuckDuckGo..."
+        autocomplete="off"
+      />
+      <button type="submit" class="go-btn">Go</button>
+    </form>
+
+    <button class="worker-pill" id="workerBadge" title="Active Proxy Pool Status">
+      <span class="dot" id="workerDot"></span>
+      <span id="workerLabel">Public Fallback</span>
+    </button>
+
+    <button class="nav-btn" id="btnFullscreen" title="Fullscreen">&#x26F6;</button>
+    <button class="nav-btn" id="btnSettings" title="Worker Pool Settings">&#9881;</button>
+  </header>
+
+  <!-- Main Viewport -->
+  <main class="viewport" id="viewport">
+    <section class="home-screen" id="homeScreen">
+      <div class="brand">
+        <h1>Prism Proxy</h1>
+        <p>Multi-worker rotating web proxy hosted on GitHub Pages</p>
+      </div>
+
+      <form class="hero-search" id="heroForm">
+        <input
+          type="text"
+          id="heroInput"
+          placeholder="https://example.com or search the web..."
+          autocomplete="off"
+        />
+        <button type="submit" class="go-btn">Browse</button>
+      </form>
+
+      <div class="error-banner" id="errorBanner"></div>
+
+      <div class="shortcuts">
+        <button class="shortcut-card" data-url="https://lite.duckduckgo.com/lite/">DuckDuckGo Lite</button>
+        <button class="shortcut-card" data-url="https://en.wikipedia.org">Wikipedia</button>
+        <button class="shortcut-card" data-url="https://news.ycombinator.com">Hacker News</button>
+        <button class="shortcut-card" data-url="https://example.com">Example.com</button>
+      </div>
+    </section>
+
+    <div class="status-bar" id="loader">
+      <div class="spinner"></div>
+      <span id="loaderText" style="color: var(--text-muted); font-size: 14px;">Routing request...</span>
+    </div>
+
+    <iframe
+      id="proxyFrame"
+      sandbox="allow-same-origin allow-scripts allow-forms allow-popups"
+    ></iframe>
+  </main>
+
+  <!-- Settings Modal -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal">
+      <h2>Worker Pool &amp; Rotation Settings</h2>
+
+      <div class="field">
+        <label for="workerList">Worker Endpoints (one URL per line)</label>
+        <textarea
+          id="workerList"
+          placeholder="https://proxy-1.yourname.workers.dev&#10;https://proxy-2.yourname.workers.dev&#10;https://proxy-3.deno.dev"
+        ></textarea>
+      </div>
+
+      <div class="field">
+        <label for="rotationStrategy">Rotation Strategy</label>
+        <select id="rotationStrategy">
+          <option value="round-robin">Round-Robin (Spread requests evenly across all workers)</option>
+          <option value="failover">Failover Only (Use Worker #1 until rate-limited or down)</option>
+        </select>
+      </div>
+
+      <label class="checkbox-row">
+        <input type="checkbox" id="publicFallback" />
+        Allow public CORS proxy fallback if all workers are unavailable
+      </label>
+
+      <div class="field">
+        <label for="tabTitle">Custom Tab Title (Cloak)</label>
+        <input type="text" id="tabTitle" placeholder="e.g., Google Docs" />
+      </div>
+
+      <div class="health-list" id="healthResults"></div>
+
+      <div class="modal-actions">
+        <button class="btn-secondary" id="btnTestPool">Test Pool</button>
+        <div class="btn-group">
+          <button class="btn-secondary" id="btnCloseSettings">Cancel</button>
+          <button class="go-btn" id="btnSaveSettings">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Optional: Pre-configure your own deployed workers here before pushing to GitHub Pages
+    const DEFAULT_WORKERS = [
+      // "https://proxy-1.yourname.workers.dev",
+      // "https://proxy-2.yourname.workers.dev",
+      // "https://proxy-3.deno.dev"
+    ];
+
+    const PUBLIC_FALLBACKS = [
+      { name: "AllOrigins", build: (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}` },
+      { name: "CorsProxy.io", build: (u) => `https://corsproxy.io/?${encodeURIComponent(u)}` }
+    ];
+
+    const COOLDOWN_MS = 60_000;   // Skip failed/429 workers for 60 seconds
+    const REQUEST_TIMEOUT = 10_000;
+
+    function loadSavedWorkers() {
+      const saved = localStorage.getItem("proxy_workers");
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) return parsed;
+        } catch (_) {}
+      }
+      return [...DEFAULT_WORKERS];
+    }
+
+    const state = {
+      history: [],
+      historyIndex: -1,
+      workers: loadSavedWorkers(),
+      strategy: localStorage.getItem("proxy_strategy") || "round-robin",
+      publicFallback: localStorage.getItem("proxy_public_fallback") !== "false",
+      tabTitle: localStorage.getItem("proxy_tab_title") || "Prism Proxy",
+      rrIndex: 0,
+      cooldowns: new Map() // workerUrl -> timestamp when cooldown expires
+    };
+
+    const el = {
+      urlInput: document.getElementById("urlInput"),
+      heroInput: document.getElementById("heroInput"),
+      homeScreen: document.getElementById("homeScreen"),
+      frame: document.getElementById("proxyFrame"),
+      loader: document.getElementById("loader"),
+      loaderText: document.getElementById("loaderText"),
+      errorBanner: document.getElementById("errorBanner"),
+      workerBadge: document.getElementById("workerBadge"),
+      workerDot: document.getElementById("workerDot"),
+      workerLabel: document.getElementById("workerLabel"),
+      btnBack: document.getElementById("btnBack"),
+      btnForward: document.getElementById("btnForward"),
+      btnReload: document.getElementById("btnReload"),
+      btnHome: document.getElementById("btnHome"),
+      btnFullscreen: document.getElementById("btnFullscreen"),
+      btnSettings: document.getElementById("btnSettings"),
+      settingsModal: document.getElementById("settingsModal"),
+      workerList: document.getElementById("workerList"),
+      rotationStrategy: document.getElementById("rotationStrategy"),
+      publicFallback: document.getElementById("publicFallback"),
+      tabTitle: document.getElementById("tabTitle"),
+      healthResults: document.getElementById("healthResults"),
+      btnTestPool: document.getElementById("btnTestPool"),
+      btnSaveSettings: document.getElementById("btnSaveSettings"),
+      btnCloseSettings: document.getElementById("btnCloseSettings")
+    };
+
+    document.title = state.tabTitle;
+
+    function updateBadge(label, status = "ok") {
+      el.workerLabel.textContent = label;
+      el.workerDot.className = status === "ok" ? "dot" : `dot ${status}`;
+    }
+
+    function refreshDefaultBadge() {
+      if (state.workers.length > 0) {
+        updateBadge(`Pool (${state.workers.length})`, "ok");
+      } else if (state.publicFallback) {
+        updateBadge("Public Fallback", "warn");
+      } else {
+        updateBadge("No Workers", "err");
+      }
+    }
+    refreshDefaultBadge();
+
+    function normalizeUrl(input) {
+      const trimmed = input.trim();
+      if (!trimmed) return "";
+      if (/^https?:\/\//i.test(trimmed)) return trimmed;
+      if (/^[\w-]+(\.[\w-]+)+/.test(trimmed) && !trimmed.includes(" ")) {
+        return "https://" + trimmed;
+      }
+      return "https://lite.duckduckgo.com/lite/?q=" + encodeURIComponent(trimmed);
+    }
+
+    function updateNavButtons() {
+      el.btnBack.disabled = state.historyIndex <= 0;
+      el.btnForward.disabled = state.historyIndex >= state.history.length - 1;
+    }
+
+    function showError(msg) {
+      el.loader.style.display = "none";
+      el.frame.style.display = "none";
+      el.homeScreen.style.display = "flex";
+      el.errorBanner.textContent = msg;
+      el.errorBanner.style.display = "block";
+    }
+
+    async function fetchWithTimeout(url, timeoutMs = REQUEST_TIMEOUT) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        return await fetch(url, { signal: controller.signal });
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    // Build ordered list of workers for this request based on rotation strategy and cooldowns
+    function getOrderedWorkers() {
+      const now = Date.now();
+      const total = state.workers.length;
+      if (total === 0) return [];
+
+      const ordered = [];
+      const start = state.strategy === "round-robin" ? state.rrIndex % total : 0;
+
+      for (let i = 0; i < total; i++) {
+        const idx = (start + i) % total;
+        ordered.push({ url: state.workers[idx], number: idx + 1 });
+      }
+
+      if (state.strategy === "round-robin") {
+        state.rrIndex = (state.rrIndex + 1) % total;
+      }
+
+      // Prioritize healthy workers; keep cooling-down workers at the very end as last resort
+      const healthy = ordered.filter((w) => (state.cooldowns.get(w.url) || 0) <= now);
+      const cooling = ordered.filter((w) => (state.cooldowns.get(w.url) || 0) > now);
+      return [...healthy, ...cooling];
+    }
+
+    function injectHelperScript(html, baseUrl) {
+      const safeBase = baseUrl.replace(/"/g, "&quot;");
+      const baseTag = `<base href="${safeBase}">`;
+      const helper = `
+        <script>
+          document.addEventListener('click', function(e) {
+            const anchor = e.target.closest('a');
+            if (anchor && anchor.href && /^https?:/i.test(anchor.href)) {
+              e.preventDefault();
+              window.parent.postMessage({ type: 'PROXY_NAVIGATE', url: anchor.href }, '*');
+            }
+          }, true);
+        <\/script>
+      `;
+
+      if (/<head[^>]*>/i.test(html)) {
+        return html.replace(/<head[^>]*>/i, (match) => `${match}${baseTag}${helper}`);
+      }
+      return `${baseTag}${helper}${html}`;
+    }
+
+    async function fetchViaPool(targetUrl) {
+      const candidates = getOrderedWorkers();
+      const errors = [];
+
+      // 1. Try custom workers in rotated order
+      for (const worker of candidates) {
+        const cleanBase = worker.url.replace(/\/+$/, "");
+        const endpoint = `${cleanBase}/?url=${encodeURIComponent(targetUrl)}`;
+        el.loaderText.textContent = `Trying Worker #${worker.number}...`;
+
+        const t0 = performance.now();
+        try {
+          const res = await fetchWithTimeout(endpoint);
+
+          if (res.status === 429 || res.status >= 500) {
+            state.cooldowns.set(worker.url, Date.now() + COOLDOWN_MS);
+            errors.push(`Worker #${worker.number} (HTTP ${res.status})`);
+            continue;
+          }
+
+          if (!res.ok) {
+            errors.push(`Worker #${worker.number} (HTTP ${res.status})`);
+            continue;
+          }
+
+          const html = await res.text();
+          const finalUrl = res.headers.get("X-Final-URL") || targetUrl;
+          const latency = Math.round(performance.now() - t0);
+
+          state.cooldowns.delete(worker.url);
+          updateBadge(`Worker #${worker.number} • ${latency}ms`, "ok");
+          return { html, finalUrl };
+        } catch (err) {
+          state.cooldowns.set(worker.url, Date.now() + COOLDOWN_MS);
+          errors.push(`Worker #${worker.number} (${err.name === "AbortError" ? "Timeout" : "Offline"})`);
+        }
+      }
+
+      // 2. Fallback to public proxies if enabled
+      if (state.publicFallback) {
+        for (const pub of PUBLIC_FALLBACKS) {
+          el.loaderText.textContent = `Trying ${pub.name} fallback...`;
+          const t0 = performance.now();
+          try {
+            const res = await fetchWithTimeout(pub.build(targetUrl));
+            if (res.ok) {
+              const html = await res.text();
+              const latency = Math.round(performance.now() - t0);
+              updateBadge(`${pub.name} • ${latency}ms`, "warn");
+              return { html, finalUrl: targetUrl };
+            }
+          } catch (_) {}
+        }
+      }
+
+      updateBadge("Pool Failed", "err");
+      throw new Error(
+        errors.length
+          ? `All workers failed: ${errors.join(", ")}. Add more workers in Settings.`
+          : "No working proxy endpoints available. Add worker URLs in Settings."
+      );
+    }
+
+    async function navigate(rawInput, pushToHistory = true) {
+      const targetUrl = normalizeUrl(rawInput);
+      if (!targetUrl) return;
+
+      el.errorBanner.style.display = "none";
+      el.urlInput.value = targetUrl;
+      el.homeScreen.style.display = "none";
+      el.loader.style.display = "flex";
+
+      if (pushToHistory) {
+        state.history = state.history.slice(0, state.historyIndex + 1);
+        state.history.push(targetUrl);
+        state.historyIndex = state.history.length - 1;
+      }
+      updateNavButtons();
+
+      try {
+        const { html, finalUrl } = await fetchViaPool(targetUrl);
+        el.frame.srcdoc = injectHelperScript(html, finalUrl);
+        el.loader.style.display = "none";
+        el.frame.style.display = "block";
+      } catch (err) {
+        showError(err.message);
+      }
+    }
+
+    // Intercept links clicked inside proxied pages
+    window.addEventListener("message", (event) => {
+      if (event.data && event.data.type === "PROXY_NAVIGATE" && event.data.url) {
+        navigate(event.data.url, true);
+      }
+    });
+
+    // Forms & Shortcuts
+    document.getElementById("toolbarForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      navigate(el.urlInput.value);
+    });
+
+    document.getElementById("heroForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      navigate(el.heroInput.value);
+    });
+
+    document.querySelectorAll(".shortcut-card").forEach((btn) => {
+      btn.addEventListener("click", () => navigate(btn.dataset.url));
+    });
+
+    // Toolbar Controls
+    el.btnBack.addEventListener("click", () => {
+      if (state.historyIndex > 0) {
+        state.historyIndex--;
+        navigate(state.history[state.historyIndex], false);
+      }
+    });
+
+    el.btnForward.addEventListener("click", () =>
